@@ -22,7 +22,9 @@ const {
 
 const SENDER = '0.0.1001';
 const USDC = '0.0.456858'; // 6 decimals in these tests
+const USDC_EVM = '0x000000000000000000000000000000000006f89a'; // long-zero address of USDC
 const HOUR = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
 
 const mirrornode = (decimals: string | Error = '6') =>
   ({
@@ -71,13 +73,15 @@ const hbar = (to: string, amount: unknown) => ({
   ],
 });
 
-const usdc = (to: string, baseUnits: number) => ({
-  tokenId: USDC,
+const token = (tokenId: string, to: string, baseUnits: number) => ({
+  tokenId,
   tokenTransfers: [
-    { tokenId: USDC, accountId: to, amount: Long.fromNumber(baseUnits) },
-    { tokenId: USDC, accountId: SENDER, amount: Long.fromNumber(-baseUnits) },
+    { tokenId, accountId: to, amount: Long.fromNumber(baseUnits) },
+    { tokenId, accountId: SENDER, amount: Long.fromNumber(-baseUnits) },
   ],
 });
+
+const usdc = (to: string, baseUnits: number) => token(USDC, to, baseUnits);
 
 describe('SpendLimitPolicy Unit Tests', () => {
   afterEach(() => {
@@ -95,10 +99,31 @@ describe('SpendLimitPolicy Unit Tests', () => {
       );
     });
 
-    it('should throw if windowMs or pendingTimeoutMs is not a positive integer', () => {
+    it('should throw if windowMs or releaseUnconfirmedAfterMs is not a positive integer', () => {
       expect(() => new SpendLimitPolicy({ limits: {}, windowMs: 0 })).toThrowError(/windowMs/);
-      expect(() => new SpendLimitPolicy({ limits: {}, pendingTimeoutMs: 1.5 })).toThrowError(
-        /pendingTimeoutMs/,
+      expect(
+        () => new SpendLimitPolicy({ limits: {}, releaseUnconfirmedAfterMs: 1.5 }),
+      ).toThrowError(/releaseUnconfirmedAfterMs/);
+      expect(() => new SpendLimitPolicy({ limits: {}, releaseUnconfirmedAfterMs: 0 })).toThrowError(
+        /releaseUnconfirmedAfterMs/,
+      );
+    });
+
+    it('should throw if a limit key is not HBAR or a token ID', () => {
+      expect(() => new SpendLimitPolicy({ limits: { USDC: 5 } })).toThrowError(
+        /limit key 'USDC' must be 'HBAR' or a token ID/,
+      );
+      expect(
+        () => new SpendLimitPolicy({ limits: { '0x1234567890123456789012345678901234567890': 5 } }),
+      ).toThrowError(/must be 'HBAR' or a token ID/);
+    });
+
+    it('should throw if two limit keys are the same asset', () => {
+      expect(() => new SpendLimitPolicy({ limits: { [USDC]: 5, [USDC_EVM]: 10 } })).toThrowError(
+        /more than one limit is set for 0\.0\.456858/,
+      );
+      expect(() => new SpendLimitPolicy({ limits: { HBAR: 5, hbar: 10 } })).toThrowError(
+        /more than one limit is set for HBAR/,
       );
     });
 
@@ -211,19 +236,59 @@ describe('SpendLimitPolicy Unit Tests', () => {
       expect(results.map(r => r.status).sort()).toEqual(['fulfilled', 'rejected']);
     });
 
-    it('should release an in-flight amount if the tool never reports success', async () => {
+    it('should keep an unconfirmed reservation for the whole window by default', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
-      const { check } = harness({ limits: { HBAR: 10 }, pendingTimeoutMs: 60_000 });
+      const { check } = harness({ limits: { HBAR: 10 } });
 
-      await check(TRANSFER_HBAR_TOOL, hbar('0.0.2', 8)); // the transaction then fails
+      // Approved, but postToolExecutionHook never runs: the tool may have failed after submitting.
+      await check(TRANSFER_HBAR_TOOL, hbar('0.0.2', 8));
+
+      vi.setSystemTime(new Date('2026-01-01T00:05:01Z'));
+      await expect(check(TRANSFER_HBAR_TOOL, hbar('0.0.2', 8))).rejects.toThrow(
+        /8 already spent, 8 requested/,
+      );
+      vi.setSystemTime(new Date('2026-01-01T23:59:59Z'));
       await expect(check(TRANSFER_HBAR_TOOL, hbar('0.0.2', 8))).rejects.toThrow(/exceeded/);
 
-      vi.setSystemTime(new Date('2026-01-01T00:01:01Z'));
+      vi.setSystemTime(new Date('2026-01-02T00:00:00Z'));
       await expect(check(TRANSFER_HBAR_TOOL, hbar('0.0.2', 8))).resolves.toBeUndefined();
     });
 
-    it('should not record a spend when the tool result is an error', async () => {
+    it('should release an unconfirmed reservation early only when releaseUnconfirmedAfterMs is set', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+      const { check } = harness({ limits: { HBAR: 10 }, releaseUnconfirmedAfterMs: MINUTE });
+
+      await check(TRANSFER_HBAR_TOOL, hbar('0.0.2', 8));
+      await expect(check(TRANSFER_HBAR_TOOL, hbar('0.0.2', 8))).rejects.toThrow(/exceeded/);
+
+      vi.setSystemTime(new Date('2026-01-01T00:01:00Z'));
+      await expect(check(TRANSFER_HBAR_TOOL, hbar('0.0.2', 8))).resolves.toBeUndefined();
+    });
+
+    it('should confirm a reservation once, moving it from pending to the store', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+      const store = new InMemorySpendLimitStore();
+      const { check, settle } = harness({ limits: { HBAR: 10 }, store });
+      const params = hbar('0.0.2', 4);
+
+      await check(TRANSFER_HBAR_TOOL, params);
+      vi.setSystemTime(new Date('2026-01-01T00:00:30Z'));
+      await settle(TRANSFER_HBAR_TOOL, params);
+      await settle(TRANSFER_HBAR_TOOL, params); // a second confirmation has nothing to move
+
+      expect(store.getSpent('HBAR', 0)).toBe('4');
+      await expect(check(TRANSFER_HBAR_TOOL, hbar('0.0.2', 7))).rejects.toThrow(
+        /4 already spent, 7 requested/,
+      );
+      await expect(check(TRANSFER_HBAR_TOOL, hbar('0.0.2', 6))).resolves.toBeUndefined();
+    });
+
+    it('should keep the amount reserved, but not record it, when the tool result is an error', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
       const store = new InMemorySpendLimitStore();
       const record = vi.spyOn(store, 'record');
       const { check, settle } = harness({ limits: { HBAR: 10 }, store });
@@ -233,7 +298,10 @@ describe('SpendLimitPolicy Unit Tests', () => {
       await settle(TRANSFER_HBAR_TOOL, params, { raw: { status: 'ERROR' } });
 
       expect(record).not.toHaveBeenCalled();
-      await expect(check(TRANSFER_HBAR_TOOL, hbar('0.0.2', 8))).resolves.toBeUndefined();
+      vi.setSystemTime(new Date('2026-01-01T01:00:00Z'));
+      await expect(check(TRANSFER_HBAR_TOOL, hbar('0.0.2', 8))).rejects.toThrow(
+        /8 already spent, 8 requested/,
+      );
     });
 
     it('should record confirmed spends in display units', async () => {
@@ -341,6 +409,55 @@ describe('SpendLimitPolicy Unit Tests', () => {
       );
     });
 
+    it('should count a long-zero EVM address and its token ID against the same limit', async () => {
+      const { spend, check, mirror } = harness({ limits: { [USDC_EVM]: 5 } });
+      await spend(TRANSFER_FUNGIBLE_TOKEN_TOOL, usdc('0.0.2', 3_000_000));
+      await expect(
+        check(
+          TRANSFER_FUNGIBLE_TOKEN_TOOL,
+          token('0x000000000000000000000000000000000006F89A', '0.0.2', 3_000_000),
+        ),
+      ).rejects.toThrow(/0\.0\.456858 limit of 5 per 24h would be exceeded: 3 already spent/);
+      await expect(
+        check(TRANSFER_FUNGIBLE_TOKEN_TOOL, token(USDC_EVM, '0.0.2', 2_000_000)),
+      ).resolves.toBeUndefined();
+      expect(mirror.getTokenInfo).toHaveBeenCalledWith(USDC);
+    });
+
+    it.each([
+      ['whitespace', ' 0 . 0 .\t456858\n'],
+      ['leading zeros', '0.0.0456858'],
+      ['a checksum', '0.0.456858-abcde'],
+      ['a long-zero EVM address', USDC_EVM],
+    ])('should read a token ID with %s as the canonical ID', async (_label, tokenId) => {
+      const store = new InMemorySpendLimitStore();
+      const record = vi.spyOn(store, 'record');
+      const { spend, check } = harness({ limits: { ' 0.0.456858 ': 5 }, store });
+
+      await spend(TRANSFER_FUNGIBLE_TOKEN_TOOL, token(tokenId, '0.0.2', 4_000_000));
+      expect(record).toHaveBeenCalledWith(expect.objectContaining({ asset: USDC, amount: '4' }));
+      await expect(check(TRANSFER_FUNGIBLE_TOKEN_TOOL, usdc('0.0.2', 2_000_000))).rejects.toThrow(
+        /4 already spent, 2 requested/,
+      );
+    });
+
+    it.each([
+      ['a name', 'USDC'],
+      ['a non-numeric part', '0.0.1a'],
+      ['a number that overflows', '0.0.99999999999999999999'],
+      ['a non-long-zero EVM address', '0x1234567890123456789012345678901234567890'],
+      ['HBAR', 'HBAR'],
+    ])(
+      'should block a token ID that is %s even when unlisted assets are allowed',
+      async (_label, tokenId) => {
+        const { check, mirror } = harness({ limits: { HBAR: 10 }, allowUnlistedAssets: true });
+        await expect(
+          check(TRANSFER_FUNGIBLE_TOKEN_TOOL, token(tokenId, '0.0.2', 1)),
+        ).rejects.toThrow(/could not read the token ID/);
+        expect(mirror.getTokenInfo).not.toHaveBeenCalled();
+      },
+    );
+
     it('should let unlisted tokens through when allowed, still enforcing the allowlist', async () => {
       const { check } = harness({
         limits: { HBAR: 10 },
@@ -382,13 +499,21 @@ describe('SpendLimitPolicy Unit Tests', () => {
     });
 
     it('should keep counting a spend in memory when the store cannot record it', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const store: SpendLimitStore = {
         getSpent: () => 0,
         record: () => Promise.reject(new Error('db down')),
       };
-      const { spend, check } = harness({ limits: { HBAR: 10 }, store, pendingTimeoutMs: 1 });
+      const { spend, check } = harness({
+        limits: { HBAR: 10 },
+        store,
+        releaseUnconfirmedAfterMs: MINUTE,
+      });
       await spend(TRANSFER_HBAR_TOOL, hbar('0.0.2', 8));
+      // Confirmed, so the early release for unconfirmed reservations does not apply.
+      vi.setSystemTime(new Date('2026-01-01T12:00:00Z'));
       await expect(check(TRANSFER_HBAR_TOOL, hbar('0.0.2', 8))).rejects.toThrow(/8 already spent/);
     });
   });
@@ -418,6 +543,23 @@ describe('SpendLimitPolicy Unit Tests', () => {
       );
       await expect(check('pay_invoice_tool', { payee: '0.0.3', usdc: 1 })).rejects.toThrow(
         /not on the allowlist/,
+      );
+    });
+
+    it('should canonicalise assets from a custom strategy and block unreadable ones', async () => {
+      const { spend, check } = harness({
+        limits: { [USDC]: 10 },
+        allowUnlistedAssets: true,
+        customStrategies: {
+          pay_invoice_tool: params => [{ asset: params.asset, accountId: '0.0.2', amount: 6 }],
+        },
+      });
+      await spend('pay_invoice_tool', { asset: USDC_EVM });
+      await expect(check('pay_invoice_tool', { asset: ' 0.0.456858 ' })).rejects.toThrow(
+        /6 already spent, 6 requested/,
+      );
+      await expect(check('pay_invoice_tool', { asset: 'USDC' })).rejects.toThrow(
+        /could not read the asset of a transfer/,
       );
     });
   });
@@ -478,32 +620,60 @@ describe('SpendLimitPolicy Unit Tests', () => {
       expect(strategy.handle).toHaveBeenCalledTimes(1);
     });
 
-    it('should not keep a failed transfer counted beyond the pending timeout', async () => {
+    const failing = () => ({
+      handle: vi.fn(async () => {
+        // e.g. the receipt query times out after the transaction was submitted
+        throw new Error('RECEIPT_TIMEOUT');
+      }),
+    });
+
+    it('should keep counting a transfer whose tool failed for the whole window', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      const failing = {
-        handle: vi.fn(async () => {
-          throw new Error('INSUFFICIENT_PAYER_BALANCE');
-        }),
-      };
-      const policy = new SpendLimitPolicy({ limits: { HBAR: 10 }, pendingTimeoutMs: 60_000 });
-      const context = toolContext(policy, failing);
+      const strategy = failing();
+      const context = toolContext(new SpendLimitPolicy({ limits: { HBAR: 10 } }), strategy);
       const tool = transferHbarTool(context);
       const params = { transfers: [{ accountId: '0.0.2', amount: 8 }] };
 
+      expect((await tool.execute(client, context, params)).raw.error).toContain('RECEIPT_TIMEOUT');
+
+      vi.setSystemTime(new Date('2026-01-01T00:05:01Z'));
       expect((await tool.execute(client, context, params)).raw.error).toContain(
-        'INSUFFICIENT_PAYER_BALANCE',
+        'blocked by policy: Spend Limit Policy',
       );
+      vi.setSystemTime(new Date('2026-01-01T23:00:00Z'));
+      expect((await tool.execute(client, context, params)).raw.error).toContain(
+        '8 already spent, 8 requested',
+      );
+      expect(strategy.handle).toHaveBeenCalledTimes(1);
+
+      vi.setSystemTime(new Date('2026-01-02T00:00:00Z'));
+      expect((await tool.execute(client, context, params)).raw.error).toContain('RECEIPT_TIMEOUT');
+      expect(strategy.handle).toHaveBeenCalledTimes(2);
+    });
+
+    it('should release a failed transfer after releaseUnconfirmedAfterMs when opted in', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const strategy = failing();
+      const policy = new SpendLimitPolicy({
+        limits: { HBAR: 10 },
+        releaseUnconfirmedAfterMs: MINUTE,
+      });
+      const context = toolContext(policy, strategy);
+      const tool = transferHbarTool(context);
+      const params = { transfers: [{ accountId: '0.0.2', amount: 8 }] };
+
+      expect((await tool.execute(client, context, params)).raw.error).toContain('RECEIPT_TIMEOUT');
       expect((await tool.execute(client, context, params)).raw.error).toContain(
         'blocked by policy: Spend Limit Policy',
       );
 
       vi.setSystemTime(new Date('2026-01-01T00:01:01Z'));
-      expect((await tool.execute(client, context, params)).raw.error).toContain(
-        'INSUFFICIENT_PAYER_BALANCE',
-      );
-      expect(failing.handle).toHaveBeenCalledTimes(2);
+      expect((await tool.execute(client, context, params)).raw.error).toContain('RECEIPT_TIMEOUT');
+      expect(strategy.handle).toHaveBeenCalledTimes(2);
     });
 
     it('should limit a fungible token transfer in display units', async () => {

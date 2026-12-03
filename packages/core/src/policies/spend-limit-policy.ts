@@ -1,5 +1,6 @@
 import BigNumber from 'bignumber.js';
 import Long from 'long';
+import { TokenId } from '@hiero-ledger/sdk';
 import {
   AbstractPolicy,
   Context,
@@ -15,11 +16,11 @@ import { coreTokenPluginToolNames } from '@/plugins/core-token-plugin';
 export const SPEND_LIMIT_HBAR = 'HBAR';
 
 const DEFAULT_WINDOW_MS = 24 * 60 * 60 * 1000;
-const DEFAULT_PENDING_TIMEOUT_MS = 5 * 60 * 1000;
+const TOKEN_ID_PATTERN = /^\d+\.\d+\.\d+$/;
 
 /** One outgoing credit, as returned by a {@link SpendLimitStrategy}. */
 export interface SpendLimitTransfer {
-  /** `'HBAR'` or an HTS token ID such as `'0.0.456858'`. */
+  /** `'HBAR'` or an HTS token ID such as `'0.0.456858'` (or its long-zero EVM address). */
   asset: string;
   /** The receiving account ID (or EVM address). */
   accountId: string;
@@ -38,7 +39,7 @@ export type SpendLimitStrategy = (
 
 /** A confirmed spend, as kept by a {@link SpendLimitStore}. */
 export interface SpendRecord {
-  /** `'HBAR'` or an HTS token ID. */
+  /** `'HBAR'` or an HTS token ID in `shard.realm.num` form. */
   asset: string;
   /** Amount in display units, as a decimal string (no float rounding). */
   amount: string;
@@ -80,7 +81,8 @@ export class InMemorySpendLimitStore implements SpendLimitStore {
 export interface SpendLimitPolicyOptions {
   /**
    * Maximum amount of each asset that may be sent within the window, in display units. Keys are
-   * `'HBAR'` or HTS token IDs, e.g. `{ HBAR: 100, '0.0.456858': 250 }`.
+   * `'HBAR'` or HTS token IDs, e.g. `{ HBAR: 100, '0.0.456858': 250 }`. A token ID may also be given
+   * as its long-zero EVM address; both forms count against the same limit.
    */
   limits: Record<string, number | string>;
   /** Length of the rolling window in milliseconds. Defaults to 24 hours. */
@@ -98,14 +100,17 @@ export interface SpendLimitPolicyOptions {
   store?: SpendLimitStore;
   /**
    * Let through assets that have no entry in `limits` (the allowlist still applies). Defaults to
-   * `false`: a transfer of an asset without a limit is blocked.
+   * `false`: a transfer of an asset without a limit is blocked. A token ID the policy cannot read
+   * is always blocked.
    */
   allowUnlistedAssets?: boolean;
   /**
-   * How long an approved transfer keeps its amount reserved if the tool never reports success
-   * (e.g. the transaction failed). Defaults to 5 minutes.
+   * Releases an approved amount this many milliseconds after the check if the tool never confirms
+   * the transfer. By default the amount stays reserved for the whole window, because a tool can
+   * fail after its transaction was submitted. Setting this trades that guarantee for availability:
+   * a transfer that went through without being confirmed then stops counting early.
    */
-  pendingTimeoutMs?: number;
+  releaseUnconfirmedAfterMs?: number;
   /**
    * Extra tools, or overrides for the built-in ones, mapped to a function that lists their
    * outgoing credits. Each key is added to `relevantTools`.
@@ -135,10 +140,12 @@ const TOKEN_TOOLS: readonly string[] = [
  * the policy cannot read (an unknown amount type, a missing account, token decimals it cannot
  * fetch, a store that fails) blocks the call.
  *
- * Spends are recorded in `postToolExecutionHook`, which only runs once the transaction has been
- * executed (or its bytes returned). An approved amount is also held as in flight from the check
- * until then, so parallel tool calls cannot each pass the check and together exceed the limit. If
- * the tool fails, later hooks never run; the held amount is then released after `pendingTimeoutMs`.
+ * An approved amount is reserved at the check, so parallel tool calls cannot each pass it and
+ * together exceed the limit. `postToolExecutionHook`, which only runs once the transaction has been
+ * executed (or its bytes returned), confirms the reservation and records it in the store. The kit
+ * has no hook for a failed call, and a tool can fail after its transaction was submitted, so an
+ * unconfirmed reservation keeps counting for the whole window unless `releaseUnconfirmedAfterMs`
+ * is set.
  */
 export class SpendLimitPolicy extends AbstractPolicy {
   readonly name = 'Spend Limit Policy';
@@ -147,7 +154,7 @@ export class SpendLimitPolicy extends AbstractPolicy {
 
   private readonly limits = new Map<string, BigNumber>();
   private readonly windowMs: number;
-  private readonly pendingTimeoutMs: number;
+  private readonly unconfirmedHoldMs: number;
   private readonly store: SpendLimitStore;
   private readonly allowUnlistedAssets: boolean;
   private readonly isAllowedRecipient?: (
@@ -174,7 +181,16 @@ export class SpendLimitPolicy extends AbstractPolicy {
           `SpendLimitPolicy: limit for '${asset}' must be a non-negative number. Received: ${value}`,
         );
       }
-      this.limits.set(normaliseAsset(asset), limit);
+      const key = canonicalAsset(asset);
+      if (!key) {
+        throw new Error(
+          `SpendLimitPolicy: limit key '${asset}' must be 'HBAR' or a token ID (shard.realm.num or a long-zero EVM address).`,
+        );
+      }
+      if (this.limits.has(key)) {
+        throw new Error(`SpendLimitPolicy: more than one limit is set for ${key}.`);
+      }
+      this.limits.set(key, limit);
     }
 
     this.windowMs = options.windowMs ?? DEFAULT_WINDOW_MS;
@@ -183,12 +199,13 @@ export class SpendLimitPolicy extends AbstractPolicy {
         `SpendLimitPolicy: 'windowMs' must be a positive integer. Received: ${options.windowMs}`,
       );
     }
-    this.pendingTimeoutMs = options.pendingTimeoutMs ?? DEFAULT_PENDING_TIMEOUT_MS;
-    if (!Number.isInteger(this.pendingTimeoutMs) || this.pendingTimeoutMs <= 0) {
+    const release = options.releaseUnconfirmedAfterMs;
+    if (release !== undefined && (!Number.isInteger(release) || release <= 0)) {
       throw new Error(
-        `SpendLimitPolicy: 'pendingTimeoutMs' must be a positive integer. Received: ${options.pendingTimeoutMs}`,
+        `SpendLimitPolicy: 'releaseUnconfirmedAfterMs' must be a positive integer. Received: ${release}`,
       );
     }
+    this.unconfirmedHoldMs = Math.min(release ?? this.windowMs, this.windowMs);
 
     this.customStrategies = options.customStrategies ?? {};
     for (const [tool, strategy] of Object.entries(this.customStrategies)) {
@@ -274,7 +291,7 @@ export class SpendLimitPolicy extends AbstractPolicy {
       }
 
       if (reserved.size > 0) {
-        const reservation = { amounts: reserved, expiresAt: now + this.pendingTimeoutMs };
+        const reservation = { amounts: reserved, expiresAt: now + this.unconfirmedHoldMs };
         this.inFlight.add(reservation);
         this.reservations.set(normalised, [
           ...(this.reservations.get(normalised) ?? []),
@@ -286,8 +303,9 @@ export class SpendLimitPolicy extends AbstractPolicy {
   }
 
   /**
-   * Never blocks: this is where an approved transfer is recorded as spent, because the tool only
-   * gets here once the transaction has been executed (or its bytes returned).
+   * Never blocks: this is where a reservation is confirmed and recorded as spent, because the tool
+   * only gets here once the transaction has been executed (or its bytes returned). An error result
+   * does not prove that nothing was submitted, so it leaves the reservation unconfirmed.
    */
   protected async shouldBlockPostSecondaryAction(
     params: PostSecondaryActionParams,
@@ -298,10 +316,10 @@ export class SpendLimitPolicy extends AbstractPolicy {
       key && typeof key === 'object' ? this.reservations.get(key)?.shift() : undefined;
     if (!reservation) return false;
 
+    if (isErrorResult(params.toolResult)) return false;
+
     await this.exclusive(async () => {
       this.inFlight.delete(reservation);
-      if (isErrorResult(params.toolResult)) return;
-
       const timestamp = Date.now();
       try {
         for (const [asset, amount] of reservation.amounts) {
@@ -340,10 +358,12 @@ export class SpendLimitPolicy extends AbstractPolicy {
       return listed.map(transfer => {
         const amount = toBigNumber(transfer?.amount);
         const accountId = normaliseAccountId(transfer?.accountId);
-        if (!amount.isFinite() || amount.isNegative() || !accountId || !transfer?.asset) {
+        if (!amount.isFinite() || amount.isNegative() || !accountId) {
           throw this.blocked(method, 'could not read the transfers');
         }
-        return { asset: normaliseAsset(transfer.asset), accountId, amount };
+        const asset = canonicalAsset(transfer?.asset);
+        if (!asset) throw this.blocked(method, 'could not read the asset of a transfer');
+        return { asset, accountId, amount };
       });
     }
 
@@ -356,12 +376,15 @@ export class SpendLimitPolicy extends AbstractPolicy {
 
     if (TOKEN_TOOLS.includes(method)) {
       const credits = this.creditsFrom(normalised.tokenTransfers, method, entry => ({
-        asset: normaliseAsset(String(entry.tokenId ?? normalised.tokenId ?? '')),
+        // '' when unreadable, so the transfer is blocked below.
+        asset: canonicalAsset(entry.tokenId ?? normalised.tokenId) ?? '',
         // Normalised token amounts are in base units; converted to display units below.
         amount: toBigNumber(entry.amount),
       }));
       for (const credit of credits) {
-        if (!credit.asset) throw this.blocked(method, 'could not read the token ID');
+        if (!credit.asset || credit.asset === SPEND_LIMIT_HBAR) {
+          throw this.blocked(method, 'could not read the token ID');
+        }
         const decimals = await this.tokenDecimals(credit.asset, params, method);
         credit.amount = credit.amount.shiftedBy(-decimals);
       }
@@ -481,9 +504,31 @@ function normaliseAccountId(value: unknown): string {
   return id.replace(/^(\d+\.\d+\.\d+)-[a-z]{5}$/, '$1');
 }
 
-function normaliseAsset(asset: string): string {
-  const id = normaliseAccountId(asset);
-  return id.toUpperCase() === SPEND_LIMIT_HBAR ? SPEND_LIMIT_HBAR : id;
+/**
+ * The key an asset is limited and recorded under: `'HBAR'` (any case), or a token ID as
+ * `shard.realm.num`. Token IDs may contain whitespace or a checksum, or be a long-zero EVM address
+ * (`0x000…0006f89a` -> `0.0.456858`). Returns `undefined` for anything else, so callers fail closed.
+ */
+function canonicalAsset(value: unknown): string | undefined {
+  if (value === null || value === undefined) return undefined;
+  const text = String(value).replace(/\s+/g, '');
+  if (text.toUpperCase() === SPEND_LIMIT_HBAR) return SPEND_LIMIT_HBAR;
+
+  let id: string;
+  try {
+    if (/^0x[0-9a-f]{40}$/i.test(text)) {
+      id = TokenId.fromEvmAddress(0, 0, text.toLowerCase()).toString();
+    } else {
+      const match = /^(\d+\.\d+\.\d+)(?:-[a-z]{5})?$/.exec(text);
+      if (!match) return undefined;
+      id = TokenId.fromString(text).toString();
+      // Long.fromString wraps on overflow; only accept IDs that survive the round trip.
+      if (id !== match[1].replace(/(^|\.)0+(?=\d)/g, '$1')) return undefined;
+    }
+  } catch (_error) {
+    return undefined;
+  }
+  return TOKEN_ID_PATTERN.test(id) ? id : undefined;
 }
 
 function isErrorResult(result: any): boolean {

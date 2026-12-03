@@ -293,8 +293,14 @@ can send within a rolling time window, and can restrict which accounts it may se
 The policy checks the normalised parameters, so it sees exactly what goes into the transaction. Normalised HBAR amounts
 can be `Hbar | Long | number | string`; all of them are read the way the SDK reads them. Token amounts are normalised to
 base units, so the policy converts them back to display units with the token's decimals from the mirror node (cached per
-token). Anything it cannot read (an unknown amount type, a missing recipient, token decimals it cannot fetch, a store
-that fails) blocks the call.
+token). Anything it cannot read (an unknown amount type, a missing recipient, a token ID it cannot parse, token decimals
+it cannot fetch, a store that fails) blocks the call.
+
+Token IDs are compared in canonical `shard.realm.num` form, both in `limits` and in transfers. `0.0.456858`,
+`0 . 0 . 456858` (whitespace), `0.0.456858-abcde` (checksum) and the long-zero EVM address
+`0x000000000000000000000000000000000006f89a` are all the same token and share one limit. A long-zero address is read as
+shard 0, realm 0. A token ID that cannot be parsed (a name, a non-long-zero EVM address, an out-of-range number) blocks
+the call, even with `allowUnlistedAssets`.
 
 **Default Supported Tools**:
 
@@ -309,7 +315,8 @@ Only what recipients receive is checked and counted; the sender's debit entry in
 **Parameters** (a single options object):
 
 - `limits`: `Record<string, number | string>` - Maximum amount per window, in display units. Keys are `'HBAR'` or a token
-  ID (e.g. `{ HBAR: 100, '0.0.456858': 250 }`). A limit of `0` blocks that asset.
+  ID (e.g. `{ HBAR: 100, '0.0.456858': 250 }`). A limit of `0` blocks that asset. The constructor throws on a key that
+  is not `'HBAR'` or a token ID, or on two keys for the same asset.
 - `windowMs?`: `number` - (Optional) Length of the rolling window. Defaults to 24 hours.
 - `allowedRecipients?`: `string[] | Set<string> | (accountId, method) => boolean | Promise<boolean>` - (Optional)
   Accounts the agent may send to. A function is called on every check, so the list can change at runtime; if it throws,
@@ -318,19 +325,26 @@ Only what recipients receive is checked and counted; the sender's debit entry in
   resets when the process restarts. Implement `getSpent(asset, since)` and `record(spend)` on top of a database to keep
   the history across restarts.
 - `allowUnlistedAssets?`: `boolean` - (Optional) Let through assets that have no entry in `limits` (the allowlist still
-  applies). Defaults to `false`.
-- `pendingTimeoutMs?`: `number` - (Optional) How long an approved but unconfirmed transfer keeps its amount reserved.
-  Defaults to 5 minutes.
+  applies). Defaults to `false`. Token IDs that cannot be parsed are blocked either way.
+- `releaseUnconfirmedAfterMs?`: `number` - (Optional, at your own risk) Release an approved amount this long after the
+  check if the tool never confirms the transfer. Unset by default, so an unconfirmed amount counts for the whole window.
+  With it set, a transfer that was submitted but never confirmed (see below) stops counting early, and the agent can
+  spend past the limit.
 - `customStrategies?`: `Record<string, (normalisedParams, context) => SpendLimitTransfer[]>` - (Optional) Extra tools
   (or overrides for the built-in ones) mapped to a function that lists their credits as
   `{ asset, accountId, amount }` in display units. Each key is added to `relevantTools`.
 
 **When a spend is recorded**:
 
-The policy checks and reserves the amount in `postParamsNormalizationHook`, and records it as spent in
-`postToolExecutionHook`, which only runs after the transaction has executed successfully. The reservation means
-parallel tool calls cannot each pass the check and together exceed the limit. If the tool fails, the kit does not run
-the later hooks, so the reserved amount is released after `pendingTimeoutMs` instead.
+The policy checks and reserves the amount in `postParamsNormalizationHook`, so parallel tool calls cannot each pass the
+check and together exceed the limit. `postToolExecutionHook`, which only runs after the transaction has executed
+successfully (or its bytes were returned), confirms the reservation and records it in the store.
+
+The policy fails closed on calls that are never confirmed. If the tool throws, the kit does not run the later hooks, and
+the policy cannot tell a transaction that was never submitted from one that was submitted and then failed to report back
+(e.g. a receipt timeout). The reserved amount therefore keeps counting as spent for the full window from the check, as
+does a reservation whose tool returned an `ERROR` result. Set `releaseUnconfirmedAfterMs` only if you accept that
+risk. Unconfirmed reservations are kept in memory, not in the store.
 
 > [!IMPORTANT]
 > - In `RETURN_BYTES` and `CUSTOM_RETURN_BYTES` modes the policy cannot know whether the returned bytes are signed later,
