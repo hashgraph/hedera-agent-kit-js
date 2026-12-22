@@ -95,6 +95,16 @@ Access to [Terminal 3 Network (T3N)](https://docs.terminal3.io/t3n/) for identit
 
 `@terminal3/hedera-t3n-plugin@3.0.0` · [npm](https://www.npmjs.com/package/@terminal3/hedera-t3n-plugin) · [GitHub](https://github.com/Terminal-3/hedera-t3n-plugin)
 
+- [HAK LayerZero Plugin](https://www.npmjs.com/package/hak-layerzero-plugin) enables AI agents to send cross-chain messages and query fees between Hedera and 150+ EVM chains (Ethereum, Arbitrum, Base, Optimism, Polygon, BNB Chain, Avalanche, and more) via [**LayerZero V2**](https://layerzero.network/), exposing tools for chain discovery (`layerzero_get_supported_chains`), fee estimation (`layerzero_get_message_fee`), message sending (`layerzero_send_message`), and delivery tracking (`layerzero_get_message_status`):
+
+  NPM: https://www.npmjs.com/package/hak-layerzero-plugin
+
+  Github repository: https://github.com/jmgomezl/hak-layerzero-plugin
+
+  Version: hak-layerzero-plugin@1.0.1
+
+  Status: Not validated by HAK team, v4-compatible release
+
 ## Plugin Architecture
 
 The tools are now organized into plugins, each containing a set functionality related to the Hedera service or project they are created for.
