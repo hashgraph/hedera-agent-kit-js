@@ -32,13 +32,17 @@ See this list of available third party plugins for the Hedera Agent Kit in the [
   Status: Not validated by HAK team, v3-compatible release  
 
 
-- [SaucerSwap Labs Plugin](https://www.npmjs.com/package/saucer-swap-plugin) provides a streamlined interface to the [**SaucerSwap**](https://saucerswap.finance) DEX, exposing the core actions (`get_swap_quote_v2_tool`, `swap_v2_tool`) for executing swaps and obtaining swap quotes.
+- [SaucerSwap Labs Plugin](https://www.npmjs.com/package/saucer-swap-plugin) is the plugin from SaucerSwap Labs for the [**SaucerSwap**](https://saucerswap.finance) V2 DEX. It exposes token and pool discovery tools (`list_saucerswap_tokens_tool`, `find_saucerswap_token_tool`, `list_saucerswap_pools_tool`) and trading tools (`get_swap_quote_v2_tool`, `swap_v2_tool`) for getting quotes and executing swaps:
+
+  - Swaps require a user-approved `amountOutMinimum`. The plugin quotes again before sending and refuses the swap (`QUOTE_BELOW_MINIMUM`) if the new quote falls below that minimum.
+  - Unverified tokens are refused by default (`UNVERIFIED_TOKEN`), and token names and symbols are sanitised before they reach the model, which guards against prompt injection.
+  - Operator limits are set in code, not through tool parameters, so the model cannot change them: `createSaucerSwapPlugin({ maxSlippageBps, allowUnverifiedTokens })`. Slippage is capped at 300 bps by default.
 
   NPM: https://www.npmjs.com/package/saucer-swap-plugin
 
   Github repository: https://github.com/saucerswaplabs/hedera-agent-kit-saucer-swap-plugin
 
-  Version: saucer-swap-plugin@0.2.0
+  Version: saucer-swap-plugin@0.4.0
 
   Status: Validated by HAK team, v4-compatible release
 

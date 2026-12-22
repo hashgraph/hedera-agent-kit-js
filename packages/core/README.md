@@ -72,7 +72,13 @@ The Hedera Agent Kit is extensible with third party plugins by other projects. S
 
   Github repository: [https://github.com/Bonzo-Labs/bonzoPlugin](https://github.com/Bonzo-Labs/bonzoPlugin)
 
-- [SaucerSwap Plugin](https://www.npmjs.com/package/hak-saucerswap-plugin) provides a streamlined interface to the [**SaucerSwap**](https://saucerswap.finance) DEX, exposing the core actions (`saucerswap_get_swap_quote`, `saucerswap_swap_tokens`, `saucerswap_get_pools`, `saucerswap_add_liquidity`, `saucerswap_remove_liquidity`, `saucerswap_get_farms`) for swaps, liquidity, and farming insights:
+- [SaucerSwap Labs Plugin](https://www.npmjs.com/package/saucer-swap-plugin) is the plugin from SaucerSwap Labs for the [**SaucerSwap**](https://saucerswap.finance) V2 DEX. It exposes token and pool discovery (`list_saucerswap_tokens_tool`, `find_saucerswap_token_tool`, `list_saucerswap_pools_tool`) and trading (`get_swap_quote_v2_tool`, `swap_v2_tool`). Swaps require a user-approved minimum output, unverified tokens are refused by default, and operators set slippage and token limits through `createSaucerSwapPlugin({ maxSlippageBps, allowUnverifiedTokens })`:
+
+  NPM: https://www.npmjs.com/package/saucer-swap-plugin
+  Source: https://github.com/saucerswaplabs/hedera-agent-kit-saucer-swap-plugin
+  Tested/endorsed version: saucer-swap-plugin@0.4.0
+
+- [HAK SaucerSwap Plugin](https://www.npmjs.com/package/hak-saucerswap-plugin) provides a streamlined interface to the [**SaucerSwap**](https://saucerswap.finance) DEX, exposing the core actions (`saucerswap_get_swap_quote`, `saucerswap_swap_tokens`, `saucerswap_get_pools`, `saucerswap_add_liquidity`, `saucerswap_remove_liquidity`, `saucerswap_get_farms`) for swaps, liquidity, and farming insights:
 
   NPM: https://www.npmjs.com/package/hak-saucerswap-plugin
   Source: https://github.com/jmgomezl/hak-saucerswap-plugin
