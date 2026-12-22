@@ -7,19 +7,19 @@ The Hedera services built into this agent toolkit are also implemented as plugin
 
 ## Available Third Party Plugins
 
-Third party plugins extend the Hedera Agent Kit with protocols and data sources built by other projects. They are also listed in the [Hedera Docs](https://docs.hedera.com/hedera/open-source-solutions/ai-studio-on-hedera/hedera-ai-agent-kit/plugins#plugins). To get your own plugin listed, see [Publish and Register Your Plugin](#publish-and-register-your-plugin).
+Third party plugins extend the Hedera Agent Kit with protocols and data sources built by other projects. They are also listed in the [Hedera Docs](https://docs.hedera.com/solutions/ai/agent-kit/plugins#available-third-party-plugins). To get your own plugin listed, see [Publish and Register Your Plugin](#publish-and-register-your-plugin).
 
-| Plugin | Category | What it does | Tested version | Status |
-| --- | --- | --- | --- | --- |
-| [SaucerSwap Labs](#saucerswap-labs-plugin) | DeFi · DEX | Token discovery, quotes and protected swaps on SaucerSwap V2 | `saucer-swap-plugin@0.4.0` | ✅ Validated · v4 |
-| [HAK SaucerSwap](#hak-saucerswap-plugin) | DeFi · DEX | Swaps, liquidity and farms on SaucerSwap | `hak-saucerswap-plugin@2.1.0` | ✅ Validated · v4 |
-| [Bonzo](#bonzo-plugin) | DeFi · Lending | Deposit, withdraw, borrow and repay on Bonzo | `@bonzofinancelabs/hak-bonzo-plugin@1.0.1` | ⚠️ Not validated · v3 |
-| [Memejob](#memejob-plugin) | DeFi · Meme tokens | Create, buy and sell meme tokens on memejob | `@buidlerlabs/hak-memejob-plugin@1.1.0` | ✅ Validated · v4 |
-| [Pyth](#pyth-plugin) | Price data | Pyth Network price feeds through the Hermes API | `hak-pyth-plugin@0.2.0` | ✅ Validated · v4 |
-| [Chainlink price feed](#chainlink-price-feed-plugin) | Price data | Chainlink prices for ETH, BTC, HBAR, LINK, USDC, UST and DAI | `chainlink-pricefeed-plugin@1.0.5` | ✅ Validated · v4 |
-| [CoinCap](#coincap-plugin) | Price data | HBAR price in USD from CoinCap | `coincap-hedera-plugin@1.0.5` | ✅ Validated · v4 |
-| [MPP Hedera](#mpp-hedera-plugin) | Payments | Pay for 402-protected APIs in USDC through the Machine Payments Protocol | `hak-mppx-hedera-plugin@1.2.0` | ✅ Validated · v4 |
-| [Hedera T3N](#hedera-t3n-plugin) | Identity | Identity verification and selective disclosure through Terminal 3 Network | `@terminal3/hedera-t3n-plugin@3.0.0` | ⚠️ Not validated · v3 |
+| Plugin | What it does | Version | Status |
+| --- | --- | --- | --- |
+| [SaucerSwap Labs](#saucerswap-labs-plugin) | Token discovery, quotes and protected swaps on SaucerSwap V2 | `0.4.0` | ✅ Validated · v4 |
+| [HAK SaucerSwap](#hak-saucerswap-plugin) | Swaps, liquidity and farms on SaucerSwap | `2.1.0` | ✅ Validated · v4 |
+| [Bonzo](#bonzo-plugin) | Deposit, withdraw, borrow and repay on Bonzo | `1.0.1` | ⚠️ Not validated · v3 |
+| [Memejob](#memejob-plugin) | Create, buy and sell meme tokens on memejob | `1.1.0` | ✅ Validated · v4 |
+| [Pyth](#pyth-plugin) | Pyth Network price feeds through the Hermes API | `0.2.0` | ✅ Validated · v4 |
+| [Chainlink price feed](#chainlink-price-feed-plugin) | Chainlink prices for ETH, BTC, HBAR, LINK, USDC, UST and DAI | `1.0.5` | ✅ Validated · v4 |
+| [CoinCap](#coincap-plugin) | HBAR price in USD from CoinCap | `1.0.5` | ✅ Validated · v4 |
+| [MPP Hedera](#mpp-hedera-plugin) | Pay for 402-protected APIs in USDC through the Machine Payments Protocol | `1.2.0` | ✅ Validated · v4 |
+| [Hedera T3N](#hedera-t3n-plugin) | Identity verification and selective disclosure through Terminal 3 Network | `3.0.0` | ⚠️ Not validated · v3 |
 
 **Status:** ✅ Validated means the HAK team has tested the listed version. v4 and v3 show which major version of the Hedera Agent Kit the release supports.
 
@@ -32,7 +32,7 @@ The plugin from SaucerSwap Labs for the [**SaucerSwap**](https://saucerswap.fina
 - **Safety:** swaps require a user-approved `amountOutMinimum`. The plugin quotes again before sending and refuses the swap (`QUOTE_BELOW_MINIMUM`) if the new quote falls below that minimum. Unverified tokens are refused by default (`UNVERIFIED_TOKEN`), and token names and symbols are sanitised before they reach the model, which guards against prompt injection.
 - **Operator settings:** limits are set in code, not through tool parameters, so the model cannot change them: `createSaucerSwapPlugin({ maxSlippageBps, allowUnverifiedTokens })`. Slippage is capped at 300 bps by default.
 
-[npm](https://www.npmjs.com/package/saucer-swap-plugin) · [GitHub](https://github.com/saucerswaplabs/hedera-agent-kit-saucer-swap-plugin)
+`saucer-swap-plugin@0.4.0` · [npm](https://www.npmjs.com/package/saucer-swap-plugin) · [GitHub](https://github.com/saucerswaplabs/hedera-agent-kit-saucer-swap-plugin)
 
 ### HAK SaucerSwap Plugin
 
@@ -40,7 +40,7 @@ A community plugin for the [**SaucerSwap**](https://saucerswap.finance) DEX, cov
 
 - **Tools:** `saucerswap_get_swap_quote`, `saucerswap_swap_tokens`, `saucerswap_get_pools`, `saucerswap_add_liquidity`, `saucerswap_remove_liquidity`, `saucerswap_get_farms`
 
-[npm](https://www.npmjs.com/package/hak-saucerswap-plugin) · [GitHub](https://github.com/jmgomezl/hak-saucerswap-plugin)
+`hak-saucerswap-plugin@2.1.0` · [npm](https://www.npmjs.com/package/hak-saucerswap-plugin) · [GitHub](https://github.com/jmgomezl/hak-saucerswap-plugin)
 
 ### Bonzo Plugin
 
@@ -48,7 +48,7 @@ A unified SDK for the [**Bonzo**](https://bonzo.finance) protocol, for decentral
 
 - **Actions:** `deposit`, `withdraw`, `repay`, `borrow`
 
-[npm](https://www.npmjs.com/package/@bonzofinancelabs/hak-bonzo-plugin) · [GitHub](https://github.com/Bonzo-Labs/bonzoPlugin)
+`@bonzofinancelabs/hak-bonzo-plugin@1.0.1` · [npm](https://www.npmjs.com/package/@bonzofinancelabs/hak-bonzo-plugin) · [GitHub](https://github.com/Bonzo-Labs/bonzoPlugin)
 
 ### Memejob Plugin
 
@@ -56,13 +56,13 @@ An interface to the [**memejob**](https://memejob.fun/) protocol for meme tokens
 
 - **Actions:** `create`, `buy`, `sell`
 
-[npm](https://www.npmjs.com/package/@buidlerlabs/hak-memejob-plugin) · [GitHub](https://github.com/buidler-labs/hak-memejob-plugin)
+`@buidlerlabs/hak-memejob-plugin@1.1.0` · [npm](https://www.npmjs.com/package/@buidlerlabs/hak-memejob-plugin) · [GitHub](https://github.com/buidler-labs/hak-memejob-plugin)
 
 ### Pyth Plugin
 
 Access to [**Pyth Network**](https://www.pyth.network/) price feeds through the Hermes API, with tools to list feeds and fetch the latest prices.
 
-[npm](https://www.npmjs.com/package/hak-pyth-plugin) · [GitHub](https://github.com/jmgomezl/hak-pyth-plugin)
+`hak-pyth-plugin@0.2.0` · [npm](https://www.npmjs.com/package/hak-pyth-plugin) · [GitHub](https://github.com/jmgomezl/hak-pyth-plugin)
 
 ### Chainlink Price Feed Plugin
 
@@ -70,7 +70,7 @@ Access to [**Chainlink price feeds**](https://docs.chain.link/data-feeds/price-f
 
 - **Action:** `get price feed`, the current price for ETH, BTC, HBAR, LINK, USDC, UST or DAI
 
-[npm](https://www.npmjs.com/package/chainlink-pricefeed-plugin) · [GitHub](https://github.com/henrytongv/chainlink-price-plugin-js)
+`chainlink-pricefeed-plugin@1.0.5` · [npm](https://www.npmjs.com/package/chainlink-pricefeed-plugin) · [GitHub](https://github.com/henrytongv/chainlink-price-plugin-js)
 
 ### CoinCap Plugin
 
@@ -78,7 +78,7 @@ Cryptocurrency market data from the [**CoinCap API**](https://www.coincap.io). W
 
 - **Action:** `get HBAR price in USD`
 
-[npm](https://www.npmjs.com/package/coincap-hedera-plugin) · [GitHub](https://github.com/henrytongv/coincap-hedera-plugin)
+`coincap-hedera-plugin@1.0.5` · [npm](https://www.npmjs.com/package/coincap-hedera-plugin) · [GitHub](https://github.com/henrytongv/coincap-hedera-plugin)
 
 ### MPP Hedera Plugin
 
@@ -87,13 +87,13 @@ Lets agents pay for 402-protected APIs in USDC on Hedera through the [Machine Pa
 - **One-shot payments:** `mppx_hedera_charge_fetch_tool`
 - **Streaming session payments:** `mppx_hedera_session_open_tool`, `mppx_hedera_session_fetch_tool`, `mppx_hedera_session_close_tool`
 
-[npm](https://www.npmjs.com/package/hak-mppx-hedera-plugin) · [GitHub](https://github.com/tomrowbo/hak-mppx-hedera-plugin)
+`hak-mppx-hedera-plugin@1.2.0` · [npm](https://www.npmjs.com/package/hak-mppx-hedera-plugin) · [GitHub](https://github.com/tomrowbo/hak-mppx-hedera-plugin)
 
 ### Hedera T3N Plugin
 
 Access to [Terminal 3 Network (T3N)](https://docs.terminal3.io/t3n/) for identity verification, authentication, and last-mile delivery or selective disclosure of private and sensitive information, so that AI-driven interactions stay compliant and auditable.
 
-[npm](https://www.npmjs.com/package/@terminal3/hedera-t3n-plugin) · [GitHub](https://github.com/Terminal-3/hedera-t3n-plugin)
+`@terminal3/hedera-t3n-plugin@3.0.0` · [npm](https://www.npmjs.com/package/@terminal3/hedera-t3n-plugin) · [GitHub](https://github.com/Terminal-3/hedera-t3n-plugin)
 
 ## Plugin Architecture
 

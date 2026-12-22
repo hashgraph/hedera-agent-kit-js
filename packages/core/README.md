@@ -62,19 +62,19 @@ Want to add more functionality from Hedera Services? [Open an issue](https://git
 ---
 
 ### Third Party Plugins
-The Hedera Agent Kit is extensible with third party plugins built by other projects. Details, tool lists and setup notes for each plugin are in [docs/PLUGINS.md](https://github.com/hashgraph/hedera-agent-kit-js/blob/main/docs/PLUGINS.md#available-third-party-plugins). They are also listed in the [Hedera Docs](https://docs.hedera.com/hedera/open-source-solutions/ai-studio-on-hedera/hedera-ai-agent-kit/hedera-agent-kit-js/plugins).
+The Hedera Agent Kit is extensible with third party plugins built by other projects. Details, tool lists and setup notes for each plugin are in [docs/PLUGINS.md](https://github.com/hashgraph/hedera-agent-kit-js/blob/main/docs/PLUGINS.md#available-third-party-plugins). They are also listed in the [Hedera Docs](https://docs.hedera.com/solutions/ai/agent-kit/plugins#available-third-party-plugins).
 
-| Plugin | What it does | Tested version | Status |
+| Plugin | What it does | Version | Status |
 | --- | --- | --- | --- |
-| [SaucerSwap Labs](https://github.com/saucerswaplabs/hedera-agent-kit-saucer-swap-plugin) | Token discovery, quotes and protected swaps on [SaucerSwap](https://saucerswap.finance) V2 | [`saucer-swap-plugin@0.4.0`](https://www.npmjs.com/package/saucer-swap-plugin) | ✅ Validated · v4 |
-| [HAK SaucerSwap](https://github.com/jmgomezl/hak-saucerswap-plugin) | Swaps, liquidity and farms on [SaucerSwap](https://saucerswap.finance) | [`hak-saucerswap-plugin@2.1.0`](https://www.npmjs.com/package/hak-saucerswap-plugin) | ✅ Validated · v4 |
-| [Bonzo](https://github.com/Bonzo-Labs/bonzoPlugin) | Deposit, withdraw, borrow and repay on [Bonzo](https://bonzo.finance) | [`@bonzofinancelabs/hak-bonzo-plugin@1.0.1`](https://www.npmjs.com/package/@bonzofinancelabs/hak-bonzo-plugin) | ⚠️ Not validated · v3 |
-| [Memejob](https://github.com/buidler-labs/hak-memejob-plugin) | Create, buy and sell meme tokens on [memejob](https://memejob.fun/) | [`@buidlerlabs/hak-memejob-plugin@1.1.0`](https://www.npmjs.com/package/@buidlerlabs/hak-memejob-plugin) | ✅ Validated · v4 |
-| [Pyth](https://github.com/jmgomezl/hak-pyth-plugin) | [Pyth Network](https://www.pyth.network/) price feeds through the Hermes API | [`hak-pyth-plugin@0.2.0`](https://www.npmjs.com/package/hak-pyth-plugin) | ✅ Validated · v4 |
-| [Chainlink price feed](https://github.com/henrytongv/chainlink-price-plugin-js) | [Chainlink](https://docs.chain.link/data-feeds/price-feeds) prices for ETH, BTC, HBAR, LINK, USDC, UST and DAI | [`chainlink-pricefeed-plugin@1.0.5`](https://www.npmjs.com/package/chainlink-pricefeed-plugin) | ✅ Validated · v4 |
-| [CoinCap](https://github.com/henrytongv/coincap-hedera-plugin) | HBAR price in USD from [CoinCap](https://www.coincap.io) | [`coincap-hedera-plugin@1.0.5`](https://www.npmjs.com/package/coincap-hedera-plugin) | ✅ Validated · v4 |
-| [MPP Hedera](https://github.com/tomrowbo/hak-mppx-hedera-plugin) | Pay for 402-protected APIs in USDC through the [Machine Payments Protocol](https://mpp.dev) | [`hak-mppx-hedera-plugin@1.2.0`](https://www.npmjs.com/package/hak-mppx-hedera-plugin) | ✅ Validated · v4 |
-| [Hedera T3N](https://github.com/Terminal-3/hedera-t3n-plugin) | Identity verification and selective disclosure through [Terminal 3 Network](https://docs.terminal3.io/t3n/) | [`@terminal3/hedera-t3n-plugin@3.0.0`](https://www.npmjs.com/package/@terminal3/hedera-t3n-plugin) | ⚠️ Not validated · v3 |
+| [SaucerSwap Labs](https://github.com/saucerswaplabs/hedera-agent-kit-saucer-swap-plugin) | Token discovery, quotes and protected swaps on [SaucerSwap](https://saucerswap.finance) V2 | [`0.4.0`](https://www.npmjs.com/package/saucer-swap-plugin) | ✅ Validated · v4 |
+| [HAK SaucerSwap](https://github.com/jmgomezl/hak-saucerswap-plugin) | Swaps, liquidity and farms on [SaucerSwap](https://saucerswap.finance) | [`2.1.0`](https://www.npmjs.com/package/hak-saucerswap-plugin) | ✅ Validated · v4 |
+| [Bonzo](https://github.com/Bonzo-Labs/bonzoPlugin) | Deposit, withdraw, borrow and repay on [Bonzo](https://bonzo.finance) | [`1.0.1`](https://www.npmjs.com/package/@bonzofinancelabs/hak-bonzo-plugin) | ⚠️ Not validated · v3 |
+| [Memejob](https://github.com/buidler-labs/hak-memejob-plugin) | Create, buy and sell meme tokens on [memejob](https://memejob.fun/) | [`1.1.0`](https://www.npmjs.com/package/@buidlerlabs/hak-memejob-plugin) | ✅ Validated · v4 |
+| [Pyth](https://github.com/jmgomezl/hak-pyth-plugin) | [Pyth Network](https://www.pyth.network/) price feeds through the Hermes API | [`0.2.0`](https://www.npmjs.com/package/hak-pyth-plugin) | ✅ Validated · v4 |
+| [Chainlink price feed](https://github.com/henrytongv/chainlink-price-plugin-js) | [Chainlink](https://docs.chain.link/data-feeds/price-feeds) prices for ETH, BTC, HBAR, LINK, USDC, UST and DAI | [`1.0.5`](https://www.npmjs.com/package/chainlink-pricefeed-plugin) | ✅ Validated · v4 |
+| [CoinCap](https://github.com/henrytongv/coincap-hedera-plugin) | HBAR price in USD from [CoinCap](https://www.coincap.io) | [`1.0.5`](https://www.npmjs.com/package/coincap-hedera-plugin) | ✅ Validated · v4 |
+| [MPP Hedera](https://github.com/tomrowbo/hak-mppx-hedera-plugin) | Pay for 402-protected APIs in USDC through the [Machine Payments Protocol](https://mpp.dev) | [`1.2.0`](https://www.npmjs.com/package/hak-mppx-hedera-plugin) | ✅ Validated · v4 |
+| [Hedera T3N](https://github.com/Terminal-3/hedera-t3n-plugin) | Identity verification and selective disclosure through [Terminal 3 Network](https://docs.terminal3.io/t3n/) | [`3.0.0`](https://www.npmjs.com/package/@terminal3/hedera-t3n-plugin) | ⚠️ Not validated · v3 |
 
 _[Contribute your own plugin](https://github.com/hashgraph/hedera-agent-kit-js/blob/main/docs/PLUGINS.md)_
 
