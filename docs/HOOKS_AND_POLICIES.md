@@ -20,6 +20,7 @@ through **Hooks** and **Policies**.
 - [Available Policies](#available-policies)
     - [MaxRecipientsPolicy](#1-maxrecipientspolicy-policy)
     - [RejectToolPolicy](#2-rejecttoolpolicy-policy)
+    - [SpendLimitPolicy](#3-spendlimitpolicy-policy)
 
 ### Part 2: For Policy and Hook Developers
 
@@ -279,6 +280,109 @@ const context = {
   // ...
 };
 ```
+
+---
+
+### 3. `SpendLimitPolicy` (Policy)
+
+**Description**:
+A spending guard for agents that move funds. It caps how much HBAR and how much of each HTS fungible token the agent
+can send within a rolling time window, and can restrict which accounts it may send to. Limits are set in display units
+(`10` means 10 HBAR or 10 whole tokens, not tinybars or base units).
+
+The policy checks the normalised parameters, so it sees exactly what goes into the transaction. Normalised HBAR amounts
+can be `Hbar | Long | number | string`; all of them are read the way the SDK reads them. Token amounts are normalised to
+base units, so the policy converts them back to display units with the token's decimals from the mirror node (cached per
+token). Anything it cannot read (an unknown amount type, a missing recipient, a token ID it cannot parse, token decimals
+it cannot fetch, a store that fails) blocks the call.
+
+Token IDs are compared in canonical `shard.realm.num` form, both in `limits` and in transfers. `0.0.456858`,
+`0 . 0 . 456858` (whitespace), `0.0.456858-abcde` (checksum) and the long-zero EVM address
+`0x000000000000000000000000000000000006f89a` are all the same token and share one limit. A long-zero address is read as
+shard 0, realm 0. A token ID that cannot be parsed (a name, a non-long-zero EVM address, an out-of-range number) blocks
+the call, even with `allowUnlistedAssets`.
+
+**Default Supported Tools**:
+
+- `transfer_hbar_tool`
+- `transfer_hbar_with_allowance_tool`
+- `transfer_fungible_token_tool`
+- `transfer_fungible_token_with_allowance_tool`
+- `airdrop_fungible_token_tool`
+
+Only what recipients receive is checked and counted; the sender's debit entry in the transfer list is ignored.
+
+**Parameters** (a single options object):
+
+- `limits`: `Record<string, number | string>` - Maximum amount per window, in display units. Keys are `'HBAR'` or a token
+  ID (e.g. `{ HBAR: 100, '0.0.456858': 250 }`). A limit of `0` blocks that asset. The constructor throws on a key that
+  is not `'HBAR'` or a token ID, or on two keys for the same asset.
+- `windowMs?`: `number` - (Optional) Length of the rolling window. Defaults to 24 hours.
+- `allowedRecipients?`: `string[] | Set<string> | (accountId, method) => boolean | Promise<boolean>` - (Optional)
+  Accounts the agent may send to. A function is called on every check, so the list can change at runtime; if it throws,
+  the transfer is blocked. Omit to allow any recipient.
+- `store?`: `SpendLimitStore` - (Optional) Where confirmed spends are kept. Defaults to `InMemorySpendLimitStore`, which
+  resets when the process restarts. Implement `getSpent(asset, since)` and `record(spend)` on top of a database to keep
+  the history across restarts.
+- `allowUnlistedAssets?`: `boolean` - (Optional) Let through assets that have no entry in `limits` (the allowlist still
+  applies). Defaults to `false`. Token IDs that cannot be parsed are blocked either way.
+- `releaseUnconfirmedAfterMs?`: `number` - (Optional, at your own risk) Release an approved amount this long after the
+  check if the tool never confirms the transfer. Unset by default, so an unconfirmed amount counts for the whole window.
+  With it set, a transfer that was submitted but never confirmed (see below) stops counting early, and the agent can
+  spend past the limit.
+- `customStrategies?`: `Record<string, (normalisedParams, context) => SpendLimitTransfer[]>` - (Optional) Extra tools
+  (or overrides for the built-in ones) mapped to a function that lists their credits as
+  `{ asset, accountId, amount }` in display units. Each key is added to `relevantTools`.
+
+**When a spend is recorded**:
+
+The policy checks and reserves the amount in `postParamsNormalizationHook`, so parallel tool calls cannot each pass the
+check and together exceed the limit. `postToolExecutionHook`, which only runs after the transaction has executed
+successfully (or its bytes were returned), confirms the reservation and records it in the store.
+
+The policy fails closed on calls that are never confirmed. If the tool throws, the kit does not run the later hooks, and
+the policy cannot tell a transaction that was never submitted from one that was submitted and then failed to report back
+(e.g. a receipt timeout). The reserved amount therefore keeps counting as spent for the full window from the check, as
+does a reservation whose tool returned an `ERROR` result. Set `releaseUnconfirmedAfterMs` only if you accept that
+risk. Unconfirmed reservations are kept in memory, not in the store.
+
+> [!IMPORTANT]
+> - In `RETURN_BYTES` and `CUSTOM_RETURN_BYTES` modes the policy cannot know whether the returned bytes are signed later,
+>   so it counts them as spent. A scheduled transfer counts when the schedule is created.
+> - Put `SpendLimitPolicy` before other hooks in `context.hooks`, so that a failing hook later in the list cannot keep
+>   it from recording an executed transfer.
+> - The limits only cover the tools listed above. Allowances let another account spend on the agent's behalf, so
+>   consider blocking `approve_hbar_allowance_tool` and `approve_token_allowance_tool` with `RejectToolPolicy`.
+> - `InMemorySpendLimitStore` is per process. Agents running in several processes need a shared store.
+
+**Example Usage**:
+
+```typescript
+import { SpendLimitPolicy, RejectToolPolicy } from '@hashgraph/hedera-agent-kit/policies';
+
+const spendLimit = new SpendLimitPolicy({
+  limits: { HBAR: 100, '0.0.456858': 250 }, // per rolling 24h, display units
+  allowedRecipients: ['0.0.1001', '0.0.1002'],
+});
+
+const context = {
+  hooks: [spendLimit, new RejectToolPolicy(['approve_hbar_allowance_tool', 'approve_token_allowance_tool'])],
+  // ...
+};
+
+// Dynamic allowlist, 1-hour window, custom tool
+const hourly = new SpendLimitPolicy({
+  limits: { HBAR: 10 },
+  windowMs: 60 * 60 * 1000,
+  allowedRecipients: async accountId => myPayees.has(accountId),
+  customStrategies: {
+    pay_invoice_tool: params => [{ asset: 'HBAR', accountId: params.payee, amount: params.hbar }],
+  },
+});
+```
+
+When a transfer is blocked, the error returned to the agent says why, e.g.
+`Action transfer_hbar_tool blocked by policy: Spend Limit Policy (HBAR limit of 100 per 24h would be exceeded: 95 already spent, 10 requested)`.
 
 ---
 
