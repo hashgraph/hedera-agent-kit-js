@@ -95,6 +95,16 @@ Access to [Terminal 3 Network (T3N)](https://docs.terminal3.io/t3n/) for identit
 
 `@terminal3/hedera-t3n-plugin@3.0.0` · [npm](https://www.npmjs.com/package/@terminal3/hedera-t3n-plugin) · [GitHub](https://github.com/Terminal-3/hedera-t3n-plugin)
 
+- [Hedera Guardian Agent Plugin](https://www.npmjs.com/package/@nature-wired/hedera-guardian-agent-plugin) provides sustainability project discovery and decoded project detail retrieval using the Sustainability Atlas APIs. It exposes the core actions (`search_guardian_projects`, `get_guardian_project`) for AI-assisted sustainability project workflows.
+
+  NPM: https://www.npmjs.com/package/@nature-wired/hedera-guardian-agent-plugin
+
+  Github repository: https://github.com/Nature-Wired/hedera-guardian-agent-plugin
+
+  Version: @nature-wired/hedera-guardian-agent-plugin@0.1.0
+
+  Status: Not validated by HAK team, v4-compatible release
+
 ## Plugin Architecture
 
 The tools are now organized into plugins, each containing a set functionality related to the Hedera service or project they are created for.
