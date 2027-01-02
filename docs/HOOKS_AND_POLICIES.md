@@ -351,9 +351,18 @@ risk. Unconfirmed reservations are kept in memory, not in the store.
 >   so it counts them as spent. A scheduled transfer counts when the schedule is created.
 > - Put `SpendLimitPolicy` before other hooks in `context.hooks`, so that a failing hook later in the list cannot keep
 >   it from recording an executed transfer.
-> - The limits only cover the tools listed above. Allowances let another account spend on the agent's behalf, so
->   consider blocking `approve_hbar_allowance_tool` and `approve_token_allowance_tool` with `RejectToolPolicy`.
-> - `InMemorySpendLimitStore` is per process. Agents running in several processes need a shared store.
+> - The policy checks amounts against the limit when a call is approved. It does not guarantee that a transfer settles
+>   within the same window.
+> - The limits only cover the tools listed above. Other core tools can move value without being checked:
+>   `create_account_tool` (initial balance), `delete_account_tool` (remaining balance), `transfer_erc20_tool`, the NFT
+>   transfer tools, the allowance approval tools and `sign_schedule_transaction_tool`. Block the ones the agent does not
+>   need with `RejectToolPolicy`, or cover them with `customStrategies` where the parameters carry the amount and
+>   recipient.
+> - `InMemorySpendLimitStore` forgets everything on restart, so an agent that restarts gets its full limit back. Use a
+>   persistent store in any deployment that can restart. Unconfirmed reservations are not in the store and are lost
+>   either way.
+> - Reservations are per policy instance. Processes that share a store also share the spend history, but two of them can
+>   pass the check at the same moment and together exceed the limit. Send transfers for one account through one process.
 
 **Example Usage**:
 
